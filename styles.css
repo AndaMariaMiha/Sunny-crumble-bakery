@@ -72,7 +72,7 @@ button, input, textarea { font: inherit; }
 .filters { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: 1.5rem; }
 .filter-button { padding: .58rem .9rem; border: 1px solid #d9d3c7; border-radius: 2rem; background: transparent; color: var(--ink); cursor: pointer; font-size: .7rem; font-weight: 650; }
 .filter-button:hover, .filter-button.is-active { border-color: var(--pine); background: var(--pine); color: white; }
-.product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.1rem; }
+.product-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
 .product-card { min-width: 0; }
 .product-card__art { position: relative; display: grid; min-height: 14rem; overflow: hidden; place-items: center; }
 .product-card__art img { position: relative; z-index: 1; width: 100%; max-width: 18rem; padding: .8rem; transition: transform 200ms ease; }
@@ -81,6 +81,7 @@ button, input, textarea { font: inherit; }
 .art--cake { background: #e8ecdf; }
 .art--gift { background: #f3e8c9; }
 .art--pies { background: #f2dfdc; }
+.art--cinnamon { background: #f5e6bf; }
 .product-card__label { position: absolute; z-index: 2; top: .7rem; left: .7rem; padding: .42rem .6rem; border-radius: 2rem; background: rgb(255 253 248 / 88%); color: var(--ink); font-size: .57rem; font-weight: 700; }
 .product-card__body { display: flex; align-items: start; justify-content: space-between; gap: .4rem; padding-top: .85rem; }
 .product-card h3 { margin: 0 0 .3rem; font-family: var(--serif); font-size: 1.08rem; font-weight: 600; }

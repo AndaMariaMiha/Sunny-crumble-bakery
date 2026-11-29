@@ -61,10 +61,14 @@ class BakerySiteTests(unittest.TestCase):
         self.assertIn("Chocolate yule log", self.html)
         self.assertIn("The little merry box", self.html)
         self.assertIn("Winter mince pies", self.html)
+        self.assertIn("Iced winter cookies", self.html)
+        self.assertIn("Christmas cinnamon rolls", self.html)
         filters = [button.get("data-filter") for button in self.parser.buttons if "data-filter" in button]
         self.assertEqual(["all", "gingerbread", "treats", "cakes", "gifts"], filters)
         self.assertIn('data-add="gingerbread"', self.html)
         self.assertIn('data-add="yule-log"', self.html)
+        self.assertIn('data-add="winter-cookies"', self.html)
+        self.assertIn('data-add="cinnamon-rolls"', self.html)
 
     def test_order_request_has_custom_order_and_holiday_date_fields(self):
         inputs = [attributes for tag, attributes in self.parser.inputs if tag == "input"]

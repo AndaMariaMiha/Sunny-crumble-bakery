@@ -15,6 +15,8 @@ const products = {
   "yule-log": { name: "Chocolate yule log", price: 2800 },
   "gift-box": { name: "The little merry box", price: 2400 },
   "mince-pies": { name: "Winter mince pies", price: 1600 },
+  "winter-cookies": { name: "Iced winter cookies", price: 1000 },
+  "cinnamon-rolls": { name: "Christmas cinnamon rolls", price: 1400 },
 };
 const cart = new Map();
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
