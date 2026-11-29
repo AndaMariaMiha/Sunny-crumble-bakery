@@ -14,6 +14,7 @@ class SiteParser(HTMLParser):
         self.resources = []
         self.landmarks = set()
         self.buttons = []
+        self.inputs = []
 
     def handle_starttag(self, tag, attrs):
         attributes = dict(attrs)
@@ -27,6 +28,8 @@ class SiteParser(HTMLParser):
                 self.resources.append(value.split("?", 1)[0])
         if tag == "button":
             self.buttons.append(attributes)
+        if tag in {"input", "textarea"}:
+            self.inputs.append((tag, attributes))
 
 
 class BakerySiteTests(unittest.TestCase):
@@ -38,7 +41,7 @@ class BakerySiteTests(unittest.TestCase):
 
     def test_primary_sections_and_landmarks_exist(self):
         self.assertTrue({"main", "header", "nav", "footer"}.issubset(self.parser.landmarks))
-        self.assertTrue({"main", "top", "bakes", "our-story", "visit"}.issubset(self.parser.ids))
+        self.assertTrue({"main", "top", "shop", "custom", "checkout", "delivery"}.issubset(self.parser.ids))
 
     def test_local_styles_scripts_and_images_exist(self):
         missing = [path for path in self.parser.resources if not (ROOT / path).is_file()]
@@ -51,7 +54,27 @@ class BakerySiteTests(unittest.TestCase):
 
     def test_page_has_a_skip_link_and_descriptive_title(self):
         self.assertRegex(self.html, r'<a class="skip-link" href="#main">')
-        self.assertRegex(self.html, r"<title>Sunny Crumble Bakery .+?</title>")
+        self.assertRegex(self.html, r"<title>Christmas at Sunny Crumble Bakery</title>")
+
+    def test_christmas_catalog_has_filterable_seasonal_products(self):
+        self.assertIn("Gingerbread keepsakes", self.html)
+        self.assertIn("Chocolate yule log", self.html)
+        self.assertIn("The little merry box", self.html)
+        self.assertIn("Winter mince pies", self.html)
+        filters = [button.get("data-filter") for button in self.parser.buttons if "data-filter" in button]
+        self.assertEqual(["all", "gingerbread", "treats", "cakes", "gifts"], filters)
+        self.assertIn('data-add="gingerbread"', self.html)
+        self.assertIn('data-add="yule-log"', self.html)
+
+    def test_order_request_has_custom_order_and_holiday_date_fields(self):
+        inputs = [attributes for tag, attributes in self.parser.inputs if tag == "input"]
+        date_fields = [field for field in inputs if field.get("name") == "delivery-date"]
+        self.assertEqual(1, len(date_fields))
+        self.assertEqual("date", date_fields[0].get("type"))
+        self.assertIn('name="custom-request"', self.html)
+        self.assertIn('id="basket-total"', self.html)
+        self.assertIn("setHolidayDateRange", (ROOT / "script.js").read_text(encoding="utf-8"))
+        self.assertIn("No order has been sent", (ROOT / "script.js").read_text(encoding="utf-8"))
 
     def test_workflows_pin_third_party_actions(self):
         workflows = list((ROOT / ".github" / "workflows").glob("*.yml"))
