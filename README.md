@@ -15,22 +15,25 @@ Then visit `http://localhost:8000`.
 Run the site checks with:
 
 ```powershell
+python -m pip install -r requirements-test.txt
+python -m playwright install chromium
 python -m unittest discover -s tests -v
 ```
 
 ## Publish to GitHub Pages
 
-The workflow scans the full Git history for secrets before testing or publishing. It deploys from `main` to GitHub Pages using GitHub's OIDC flow; it does not need a stored deployment token or application secret. GitHub Actions are pinned to full commit SHAs, the Gitleaks scanner is pinned by image digest, and the site has no third-party package dependencies.
+The workflow scans the full Git history for secrets before testing or publishing. This scan does not inspect Copilot prompts or GitHub Actions logs; keep secrets out of both, and never print secret values. The workflow does not pass application secrets to the site checks. It deploys from `main` to GitHub Pages using GitHub's OIDC flow; it does not need a stored deployment token or application secret. GitHub Actions are pinned to full commit SHAs, the Gitleaks scanner is pinned by image digest, and the site has no third-party runtime dependencies. Playwright is used only by the browser tests.
 
 One-time repository setup:
 
 1. In **Settings → Pages**, set the build and deployment source to **GitHub Actions**.
 2. In **Settings → Environments**, create an environment named `production`. Add a named person as a required reviewer and prevent self-review if the repository plan offers that option.
 3. In **Settings → Actions → General**, set the default workflow token permission to **read repository contents**. The deploy job requests only `pages: write` and `id-token: write` in addition to read access.
-4. Protect `main` with a ruleset or branch protection rule: require pull requests, require the **Site checks** status check, and block direct pushes and force pushes.
-5. Open a pull request and confirm the secret scan and site checks pass. After a human merges it, the production deployment pauses for the required environment reviewer. The deployment run and approval are recorded in GitHub Actions.
+4. Protect `main` with a ruleset or branch protection rule: require pull requests, require the **Site checks** and **Copilot review** status checks, and block direct pushes and force pushes.
+5. On each pull request, request a Copilot code review. The **Copilot review** check only passes when the review bot has submitted a non-error review on the current PR head; a new commit requires a new review. This confirms a separate bot review event, not the reviewer's internal context.
+6. Open a pull request and confirm the secret scan, browser tests, and Copilot review pass. After a human merges it, the production deployment pauses for the required environment reviewer. The deployment run and approval are recorded in GitHub Actions.
 
-These settings are enforced by GitHub, not by files in this repository. Do not treat production as protected until the required reviewer and `main` branch rules have been configured and tested.
+These settings are enforced by GitHub, not by files in this repository. In particular, add **Copilot review** to the required status checks in the `main` ruleset. Do not treat production as protected until the required reviewer and `main` branch rules have been configured and tested.
 
 ## Before launch
 
