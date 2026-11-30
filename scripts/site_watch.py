@@ -4,13 +4,13 @@ from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
+import socket
+import ssl
 import subprocess
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urldefrag, urljoin, urlsplit
-from urllib.request import Request, urlopen
-import ssl
-import socket
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,31 +38,73 @@ class LinkParser(HTMLParser):
                 self.links.append(value)
 
 
+def url_origin(parts):
+    if (
+        parts.scheme not in {"http", "https"}
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        raise ValueError("URL must have an HTTP(S) origin without user information.")
+    port = parts.port
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    return parts.scheme.lower(), parts.hostname.lower(), port
+
+
 def display_url(url):
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return "(invalid URL)"
     if not parts.hostname:
         return "(invalid URL)"
     host = parts.hostname.lower()
-    if parts.port and parts.port not in (80, 443):
-        host = f"{host}:{parts.port}"
+    if port and port not in (80, 443):
+        host = f"{host}:{port}"
     path = quote(parts.path, safe="/:@-._~")
     return f"{parts.scheme}://{host}{path}"
 
 
-def fetch_url(url):
+class SameOriginRedirectHandler(HTTPRedirectHandler):
+    def __init__(self, allowed_origin):
+        super().__init__()
+        self.allowed_origin = allowed_origin
+
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        destination = urljoin(request.full_url, new_url)
+        try:
+            destination_origin = url_origin(urlsplit(destination))
+        except ValueError as error:
+            raise URLError("Malformed redirect destination.") from error
+        if destination_origin != self.allowed_origin:
+            raise URLError("Cross-origin redirects are blocked.")
+        return super().redirect_request(request, response, code, message, headers, destination)
+
+
+def fetch_url(url, allowed_origin=None):
     request = Request(url, headers={"User-Agent": USER_AGENT})
-    with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+    if allowed_origin is None:
+        allowed_origin = url_origin(urlsplit(url))
+    opener = build_opener(SameOriginRedirectHandler(allowed_origin))
+    with opener.open(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
         return response.status, response.read(MAX_PAGE_BYTES + 1), response.geturl()
 
 
-def check_site_and_links(site_url, fetch=fetch_url):
+def check_site_and_links(site_url, fetch=None):
     findings = []
-    parts = urlsplit(site_url)
-    if parts.scheme != "https" or not parts.hostname:
-        raise ValueError("SITE_URL must be an absolute HTTPS URL.")
+    try:
+        parts = urlsplit(site_url)
+        site_origin = url_origin(parts)
+    except ValueError as error:
+        raise ValueError("SITE_URL must be an absolute HTTPS URL with a valid port.") from error
+    if parts.scheme != "https":
+        raise ValueError("SITE_URL must be an absolute HTTPS URL with a valid port.")
+    fetcher = fetch if fetch is not None else lambda url: fetch_url(url, site_origin)
 
     try:
-        status, content, final_url = fetch(site_url)
+        status, content, final_url = fetcher(site_url)
     except HTTPError as error:
         return [{
             "category": "uptime",
@@ -73,6 +115,16 @@ def check_site_and_links(site_url, fetch=fetch_url):
         return [{
             "category": "uptime",
             "summary": f"Homepage could not be reached ({type(error).__name__}).",
+            "target": display_url(site_url),
+        }]
+
+    try:
+        if url_origin(urlsplit(final_url)) != site_origin:
+            raise ValueError("Homepage resolved outside the approved origin.")
+    except ValueError:
+        return [{
+            "category": "uptime",
+            "summary": "Homepage redirected outside the approved site origin.",
             "target": display_url(site_url),
         }]
 
@@ -110,9 +162,20 @@ def check_site_and_links(site_url, fetch=fetch_url):
             continue
         if target_parts.scheme not in {"http", "https"}:
             continue
+        try:
+            target_origin = url_origin(target_parts)
+        except ValueError:
+            findings.append({
+                "category": "links",
+                "summary": "Page contains a malformed link.",
+                "target": display_url(final_url),
+            })
+            continue
+        if target_origin != site_origin:
+            continue
 
         if (
-            target_parts.hostname == page_parts.hostname
+            target_origin == url_origin(page_parts)
             and target_parts.path == page_parts.path
             and target_parts.fragment
             and target_parts.fragment not in parser.anchors
@@ -129,7 +192,7 @@ def check_site_and_links(site_url, fetch=fetch_url):
             continue
         checked.add(target_without_fragment)
         try:
-            link_status, _, resolved_url = fetch(target_without_fragment)
+            link_status, _, resolved_url = fetcher(target_without_fragment)
         except HTTPError as error:
             findings.append({
                 "category": "links",
@@ -143,12 +206,27 @@ def check_site_and_links(site_url, fetch=fetch_url):
                 "target": display_url(target_without_fragment),
             })
         else:
-            if not 200 <= link_status < 400:
+            try:
+                resolved_origin = url_origin(urlsplit(resolved_url))
+            except ValueError:
                 findings.append({
                     "category": "links",
-                    "summary": f"Link returned HTTP {link_status}.",
-                    "target": display_url(resolved_url),
+                    "summary": "Link resolved to a malformed URL.",
+                    "target": display_url(target_without_fragment),
                 })
+            else:
+                if resolved_origin != site_origin:
+                    findings.append({
+                        "category": "links",
+                        "summary": "Link redirected outside the approved site origin.",
+                        "target": display_url(target_without_fragment),
+                    })
+                elif not 200 <= link_status < 400:
+                    findings.append({
+                        "category": "links",
+                        "summary": f"Link returned HTTP {link_status}.",
+                        "target": display_url(resolved_url),
+                    })
 
     return findings
 

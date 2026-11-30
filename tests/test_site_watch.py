@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
+from urllib.request import Request
 
 from scripts import report_watch_findings, site_watch
 
@@ -31,6 +32,46 @@ class SiteWatchTests(unittest.TestCase):
         self.assertEqual(["links", "links"], [finding["category"] for finding in findings])
         self.assertIn("missing anchor", findings[0]["summary"])
         self.assertIn("HTTP 404", findings[1]["summary"])
+
+    def test_does_not_fetch_external_links(self):
+        page = b'<a href="https://other.example/private">External</a>'
+        requested = []
+
+        def fetch(url):
+            requested.append(url)
+            return 200, page, SITE_URL
+
+        findings = site_watch.check_site_and_links(SITE_URL, fetch=fetch)
+
+        self.assertEqual([SITE_URL], requested)
+        self.assertEqual([], findings)
+
+    def test_blocks_cross_origin_redirects(self):
+        handler = site_watch.SameOriginRedirectHandler(
+            site_watch.url_origin(site_watch.urlsplit(SITE_URL))
+        )
+
+        with self.assertRaises(URLError):
+            handler.redirect_request(
+                Request(SITE_URL),
+                None,
+                302,
+                "Found",
+                {},
+                "https://other.example/private",
+            )
+
+    def test_reports_link_with_malformed_port_without_crashing(self):
+        page = b'<a href="https://other.example:bad/path">Bad port</a>'
+
+        findings = site_watch.check_site_and_links(
+            SITE_URL,
+            fetch=lambda _url: (200, page, SITE_URL),
+        )
+
+        self.assertEqual(1, len(findings))
+        self.assertEqual("links", findings[0]["category"])
+        self.assertIn("malformed link", findings[0]["summary"])
 
     def test_reports_homepage_failure(self):
         def fetch(url):
@@ -86,6 +127,13 @@ class SiteWatchTests(unittest.TestCase):
 
 
 class ReportWatchFindingsTests(unittest.TestCase):
+    def test_detects_copilot_assignee_with_or_without_bot_suffix(self):
+        for login in ("copilot-swe-agent", "copilot-swe-agent[bot]"):
+            with self.subTest(login=login):
+                self.assertTrue(report_watch_findings.issue_assigned_to_copilot({
+                    "assignees": [{"login": login}],
+                }))
+
     def test_clear_monitor_run_closes_existing_issue(self):
         with patch("scripts.report_watch_findings.github_request") as request:
             request.side_effect = [
@@ -177,7 +225,7 @@ class ReportWatchFindingsTests(unittest.TestCase):
                 "addAssigneesToAssignable": {
                     "assignable": {
                         "number": 8,
-                        "assignees": {"nodes": [{"login": "copilot-swe-agent"}]},
+                        "assignees": {"nodes": [{"login": "copilot-swe-agent[bot]"}]},
                     },
                 },
             },

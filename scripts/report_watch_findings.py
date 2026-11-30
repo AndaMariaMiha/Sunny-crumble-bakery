@@ -125,10 +125,13 @@ def issue_assigned_to_copilot(issue):
     assignees = issue.get("assignees", [])
     if isinstance(assignees, dict):
         assignees = assignees.get("nodes", [])
-    return any(
-        (assignee.get("login") or "").lower() == COPILOT_LOGIN
-        for assignee in assignees
-    )
+    for assignee in assignees:
+        login = (assignee.get("login") or "").lower()
+        if login.endswith("[bot]"):
+            login = login[:-5]
+        if login == COPILOT_LOGIN:
+            return True
+    return False
 
 
 def assign_to_copilot(repo, issue_number, token):
