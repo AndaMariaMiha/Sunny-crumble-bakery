@@ -35,6 +35,20 @@ One-time repository setup:
 
 These settings are enforced by GitHub, not by files in this repository. In particular, add **Copilot review** to the required status checks in the `main` ruleset. Do not treat production as protected until the required reviewer and `main` branch rules have been configured and tested.
 
+## Scheduled site watch and repair
+
+The `Site watch and repair` workflow runs daily at 08:17 UTC and can also be started manually from the Actions tab on `main`. It checks the published site for availability, broken links and missing page anchors, warns when the TLS certificate expires within 30 days, and audits the declared Python test and monitoring dependencies. Dependabot is configured to check Python and GitHub Actions dependencies weekly.
+
+Findings create or update one monitor issue; the issue closes after a later run finds no problems. Copilot is assigned to that issue and can propose a repair pull request; it cannot merge or deploy. To enable automatic assignments, configure the following repository settings:
+
+1. Add a fine-grained personal access token as the `COPILOT_AGENT_TOKEN` Actions secret. Restrict it to this repository, with metadata read access and read/write access to Actions, contents, issues, and pull requests. The token must be allowed to use Copilot cloud agent. Never paste the token into an issue, prompt, or chat.
+2. Add the Actions variable `COPILOT_REPAIRS_ENABLED` with value `true`. The kill switch is to change it to `false` or remove it. Monitoring and issue creation continue while repairs are disabled; the switch does not cancel a Copilot task that is already running.
+3. Enable Dependabot alerts and security updates in repository settings so GitHub can report vulnerable GitHub Actions and Python dependencies.
+
+This watch workflow is limited to five automatic Copilot assignments per UTC calendar month; it does not cap manual Copilot use or tasks started elsewhere. The workflow records a reservation before each assignment, so a failed assignment still uses a slot; this avoids exceeding the limit after an uncertain API response. This is a task-count limit, not a dollar-accurate spending cap. Set any monetary Copilot budget through GitHub billing controls. Cost budgets and emergency shutdown of already-running agent tasks remain outside this repository workflow.
+
+Until `COPILOT_AGENT_TOKEN` and `COPILOT_REPAIRS_ENABLED=true` are configured, findings are still ticketed but not assigned to Copilot.
+
 ## Before launch
 
 The website is a design starter. Add the real address, opening hours, ordering/contact details, and any verified product, ingredient, or dietary information before publishing it for customers. The current menu descriptions are examples; availability and allergen details should be confirmed with the bakery.

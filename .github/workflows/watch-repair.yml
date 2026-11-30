@@ -1,0 +1,41 @@
+name: Site watch and repair
+
+on:
+  schedule:
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: site-watch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out trusted main-branch code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned dependency auditor
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements-monitor.txt
+      - name: Check uptime, links, certificate, and Python dependencies
+        env:
+          SITE_URL: https://andamariamiha.github.io/Sunny-crumble-bakery/
+        run: .venv/bin/python scripts/site_watch.py --output "$RUNNER_TEMP/site-watch-findings.json"
+      - name: Create or update an issue and assign Copilot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COPILOT_AGENT_TOKEN: ${{ secrets.COPILOT_AGENT_TOKEN }}
+          COPILOT_REPAIRS_ENABLED: ${{ vars.COPILOT_REPAIRS_ENABLED }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          MONITOR_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .venv/bin/python scripts/report_watch_findings.py --findings "$RUNNER_TEMP/site-watch-findings.json"
