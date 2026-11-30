@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -71,6 +71,21 @@ class BakeryBrowserTests(unittest.TestCase):
         self.assertIn("Christmas cinnamon rolls × 1", status)
         self.assertIn("£14", status)
         self.assertIn("No order has been sent", status)
+
+    def test_out_of_range_delivery_date_is_rejected(self):
+        delivery_date = self.page.locator("#delivery-date")
+        maximum = date.fromisoformat(delivery_date.get_attribute("max"))
+        delivery_date.fill((maximum + timedelta(days=1)).isoformat())
+        self.page.get_by_label("Your name").fill("Alex Baker")
+        self.page.get_by_label("Email address").fill("alex@example.com")
+        self.page.get_by_label("Custom bake or gift note (optional)").fill("A birthday cake")
+
+        self.assertTrue(delivery_date.evaluate("(input) => input.validity.rangeOverflow"))
+        self.page.get_by_role("button", name="Prepare my order request").click()
+
+        status = self.page.locator("#form-status").text_content()
+        self.assertEqual("", status)
+        self.assertNotIn("Order request for", status)
 
     def test_custom_request_can_be_prepared_without_basket_items(self):
         delivery_date = self.page.locator("#delivery-date")

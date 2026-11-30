@@ -24,10 +24,11 @@ jobs:
         run: docker run --rm -v "$GITHUB_WORKSPACE:/repo" zricethezav/gitleaks@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb git --redact /repo
       - name: Install browser test dependencies
         run: |
-          python3 -m pip install -r requirements-test.txt
-          python3 -m playwright install --with-deps chromium
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements-test.txt
+          .venv/bin/python -m playwright install --with-deps chromium
       - name: Run site checks
-        run: python3 -m unittest discover -s tests -v
+        run: .venv/bin/python -m unittest discover -s tests -v
 
   deploy:
     name: Publish to GitHub Pages

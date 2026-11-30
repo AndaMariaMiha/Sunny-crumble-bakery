@@ -30,6 +30,13 @@ class CopilotReviewGateTests(unittest.TestCase):
             )
         )
 
+    def test_rejects_review_edited_to_indicate_failure(self):
+        edited_review = review(body="Unable to review this pull request.")
+        self.assertFalse(has_current_review([edited_review], HEAD_SHA))
+
+    def test_rejects_dismissed_review(self):
+        self.assertFalse(has_current_review([review(state="DISMISSED")], HEAD_SHA))
+
     def test_rejects_review_from_another_account(self):
         other_review = review()
         other_review["user"]["login"] = "human-reviewer"
