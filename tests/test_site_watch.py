@@ -208,6 +208,30 @@ class ReportWatchFindingsTests(unittest.TestCase):
             if len(call.args) > 3
         ))
 
+    def test_existing_monthly_reservation_does_not_retry_assignment(self):
+        marker = report_watch_findings.RESERVATION_MARKER.format("2026-03")
+        with patch("scripts.report_watch_findings.github_request") as request:
+            request.side_effect = [
+                [{"number": 8, "title": report_watch_findings.ISSUE_TITLE}],
+                {"number": 8, "html_url": "https://github.com/example/repo/issues/8", "assignees": []},
+                [{"body": marker}],
+            ]
+            report_watch_findings.report_findings(
+                FINDINGS,
+                "example/repo",
+                "",
+                "issue-token",
+                "agent-token",
+                repairs_enabled=True,
+                now=datetime(2026, 3, 10, tzinfo=timezone.utc),
+            )
+
+        self.assertFalse(any("/graphql" in call.args[1] for call in request.call_args_list))
+        self.assertFalse(any(
+            call.args[0] == "POST" and call.args[1].endswith("/comments")
+            for call in request.call_args_list
+        ))
+
     def test_new_finding_is_reserved_and_assigned_to_copilot(self):
         repository_data = {
             "data": {
@@ -265,7 +289,12 @@ class ReportWatchFindingsTests(unittest.TestCase):
             for call in request.call_args_list
             if len(call.args) > 3
         ))
-        self.assertEqual(2, sum("/graphql" in call.args[1] for call in request.call_args_list))
+        graphql_calls = [call for call in request.call_args_list if "/graphql" in call.args[1]]
+        self.assertEqual(2, len(graphql_calls))
+        for call in graphql_calls:
+            features = call.args[4]["GraphQL-Features"].split(",")
+            self.assertIn("coding_agent_model_selection", features)
+            self.assertIn("issues_copilot_assignment_api_support", features)
 
 
 if __name__ == "__main__":

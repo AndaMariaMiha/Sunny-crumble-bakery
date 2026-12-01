@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 API_ROOT = "https://api.github.com"
 ISSUE_TITLE = "[Sunny Crumble Watch] Site or dependency findings"
 COPILOT_LOGIN = "copilot-swe-agent"
+COPILOT_GRAPHQL_FEATURES = "coding_agent_model_selection,issues_copilot_assignment_api_support"
 MAX_COPILOT_REPAIRS_PER_MONTH = 5
 RESERVATION_MARKER = "<!-- sunny-crumble-copilot-reservation:{} -->"
 CAP_MARKER = "<!-- sunny-crumble-copilot-cap:{} -->"
@@ -155,7 +156,7 @@ def assign_to_copilot(repo, issue_number, token):
         f"{API_ROOT}/graphql",
         token,
         {"query": query, "variables": {"owner": owner, "name": name, "number": issue_number}},
-        {"GraphQL-Features": "coding_agent_model_selection"},
+        {"GraphQL-Features": COPILOT_GRAPHQL_FEATURES},
     )
     repository = (lookup.get("data") or {}).get("repository")
     if not repository or not repository.get("issue"):
@@ -205,7 +206,7 @@ def assign_to_copilot(repo, issue_number, token):
                 "instructions": AGENT_INSTRUCTIONS,
             },
         },
-        {"GraphQL-Features": "coding_agent_model_selection"},
+        {"GraphQL-Features": COPILOT_GRAPHQL_FEATURES},
     )
     if (assigned.get("data") or {}).get("addAssigneesToAssignable") is None:
         raise RuntimeError("GitHub did not confirm the Copilot issue assignment.")
@@ -277,28 +278,33 @@ def report_findings(
     comments = issue_comments(repo, issue_number, issue_token)
     reservation_marker = RESERVATION_MARKER.format(month)
     already_reserved = any(reservation_marker in comment.get("body", "") for comment in comments)
-    if not already_reserved:
-        if count_monthly_reservations(repo, issue_token, month) >= MAX_COPILOT_REPAIRS_PER_MONTH:
-            cap_marker = CAP_MARKER.format(month)
-            if not any(cap_marker in comment.get("body", "") for comment in comments):
-                post_issue_comment(
-                    repo,
-                    issue_number,
-                    issue_token,
-                    f"{cap_marker}\nThe monthly limit of {MAX_COPILOT_REPAIRS_PER_MONTH} automatic "
-                    "Copilot repair assignments has been reached. The finding is recorded for human review.",
-                )
-            print(
-                f"Monthly Copilot repair cap ({MAX_COPILOT_REPAIRS_PER_MONTH}) reached; "
-                f"issue #{issue_number} was not assigned."
-            )
-            return
-        post_issue_comment(
-            repo,
-            issue_number,
-            issue_token,
-            f"{reservation_marker}\nReserved one Copilot repair assignment for {month}.",
+    if already_reserved:
+        print(
+            f"Copilot assignment for issue #{issue_number} was already reserved this month; "
+            "not retrying the assignment."
         )
+        return
+    if count_monthly_reservations(repo, issue_token, month) >= MAX_COPILOT_REPAIRS_PER_MONTH:
+        cap_marker = CAP_MARKER.format(month)
+        if not any(cap_marker in comment.get("body", "") for comment in comments):
+            post_issue_comment(
+                repo,
+                issue_number,
+                issue_token,
+                f"{cap_marker}\nThe monthly limit of {MAX_COPILOT_REPAIRS_PER_MONTH} automatic "
+                "Copilot repair assignments has been reached. The finding is recorded for human review.",
+            )
+        print(
+            f"Monthly Copilot repair cap ({MAX_COPILOT_REPAIRS_PER_MONTH}) reached; "
+            f"issue #{issue_number} was not assigned."
+        )
+        return
+    post_issue_comment(
+        repo,
+        issue_number,
+        issue_token,
+        f"{reservation_marker}\nReserved one Copilot repair assignment for {month}.",
+    )
 
     assign_to_copilot(repo, issue_number, agent_token)
     print(f"Assigned monitor issue #{issue_number} to Copilot.")
