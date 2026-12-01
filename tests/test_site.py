@@ -95,6 +95,18 @@ class BakerySiteTests(unittest.TestCase):
         self.assertRegex(factory, r"zricethezav/gitleaks@sha256:[0-9a-f]{64}")
         self.assertIn("git --redact /repo", factory)
 
+    def test_site_watch_limits_write_token_to_report_job(self):
+        workflow = (ROOT / ".github" / "workflows" / "watch-repair.yml").read_text(encoding="utf-8")
+        monitor = workflow.split("  monitor:\n", 1)[1].split("\n  report:\n", 1)[0]
+        report = workflow.split("  report:\n", 1)[1]
+
+        self.assertIn("permissions:\n      contents: read", monitor)
+        self.assertNotIn("issues: write", monitor)
+        self.assertNotIn("GH_TOKEN", monitor)
+        self.assertIn("needs: monitor", report)
+        self.assertIn("issues: write", report)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", report)
+
 
 if __name__ == "__main__":
     unittest.main()
