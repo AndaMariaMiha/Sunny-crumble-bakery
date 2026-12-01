@@ -1,0 +1,58 @@
+name: Copilot review gate
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  copilot-review:
+    name: Copilot review
+    if: github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a successful review of the latest commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api --paginate --slurp "repos/${GH_REPO}/pulls/${PR_NUMBER}/reviews?per_page=100" |
+            env -u GH_TOKEN python3 -c '
+          import json
+          import sys
+
+          ALLOWED_STATES = {"APPROVED", "CHANGES_REQUESTED", "COMMENTED"}
+          ERROR_TEXT = ("unable to review this pull request", "insufficient remaining quota")
+          REVIEWER_LOGIN = "copilot-pull-request-reviewer[bot]"
+
+          try:
+              pages = json.load(sys.stdin)
+          except json.JSONDecodeError as error:
+              print(f"Could not parse GitHub review response: {error}", file=sys.stderr)
+              sys.exit(2)
+
+          reviews = (
+              [review for page in pages for review in page]
+              if isinstance(pages, list) and pages and isinstance(pages[0], list)
+              else pages
+          )
+          if not isinstance(pages, list) or not any(
+              (review.get("user") or {}).get("login") == REVIEWER_LOGIN
+              and review.get("commit_id") == sys.argv[1]
+              and review.get("state") in ALLOWED_STATES
+              and not any(error in (review.get("body") or "").lower() for error in ERROR_TEXT)
+              for review in reviews
+          ):
+              print("A successful Copilot review of the current PR commit is required.", file=sys.stderr)
+              sys.exit(1)
+
+          print("A successful Copilot review is present for the current PR commit.")
+          ' "$PR_HEAD_SHA"

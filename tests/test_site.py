@@ -82,7 +82,7 @@ class BakerySiteTests(unittest.TestCase):
 
     def test_workflows_pin_third_party_actions(self):
         workflows = list((ROOT / ".github" / "workflows").glob("*.yml"))
-        self.assertEqual(1, len(workflows))
+        self.assertGreaterEqual(len(workflows), 1)
         for workflow in workflows:
             content = workflow.read_text(encoding="utf-8")
             for action_ref in re.findall(r"uses:\s*([^\s]+)", content):
@@ -91,8 +91,21 @@ class BakerySiteTests(unittest.TestCase):
                     r"@(?:[0-9a-f]{40})(?:\s|$)",
                     f"{workflow.name} uses an action without a full commit pin: {action_ref}",
                 )
-            self.assertRegex(content, r"zricethezav/gitleaks@sha256:[0-9a-f]{64}")
-            self.assertIn("git --redact /repo", content)
+        factory = (ROOT / ".github" / "workflows" / "factory.yml").read_text(encoding="utf-8")
+        self.assertRegex(factory, r"zricethezav/gitleaks@sha256:[0-9a-f]{64}")
+        self.assertIn("git --redact /repo", factory)
+
+    def test_site_watch_limits_write_token_to_report_job(self):
+        workflow = (ROOT / ".github" / "workflows" / "watch-repair.yml").read_text(encoding="utf-8")
+        monitor = workflow.split("  monitor:\n", 1)[1].split("\n  report:\n", 1)[0]
+        report = workflow.split("  report:\n", 1)[1]
+
+        self.assertIn("permissions:\n      contents: read", monitor)
+        self.assertNotIn("issues: write", monitor)
+        self.assertNotIn("GH_TOKEN", monitor)
+        self.assertIn("needs: monitor", report)
+        self.assertIn("issues: write", report)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", report)
 
 
 if __name__ == "__main__":
