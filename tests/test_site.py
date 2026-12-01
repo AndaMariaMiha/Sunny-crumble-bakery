@@ -41,7 +41,18 @@ class BakerySiteTests(unittest.TestCase):
 
     def test_primary_sections_and_landmarks_exist(self):
         self.assertTrue({"main", "header", "nav", "footer"}.issubset(self.parser.landmarks))
-        self.assertTrue({"main", "top", "shop", "custom", "checkout", "delivery"}.issubset(self.parser.ids))
+        self.assertTrue({"main", "top", "shop", "custom", "checkout", "delivery", "find-us"}.issubset(self.parser.ids))
+
+    def test_find_us_section_has_verified_visit_details(self):
+        section = self.html.split('<section class="visit section-wrap" id="find-us"', 1)[1].split("</section>", 1)[0]
+        self.assertIn('aria-labelledby="find-us-title"', section)
+        self.assertIn('<h2 id="find-us-title">Find <em>us</em></h2>', section)
+        self.assertIn("<address>Calea Sever Bocu 3<br>Timișoara, Timiș</address>", section)
+        self.assertIn("Monday, Thursday–Sunday", section)
+        self.assertIn('datetime="10:00">10:00</time>–<time datetime="16:00">16:00</time> local time', section)
+        self.assertIn("Tuesday and Wednesday", section)
+        self.assertIn("Dine-in and takeaway available.", section)
+        self.assertIn('<a href="#find-us">Find us</a>', self.html)
 
     def test_local_styles_scripts_and_images_exist(self):
         missing = [path for path in self.parser.resources if not (ROOT / path).is_file()]
